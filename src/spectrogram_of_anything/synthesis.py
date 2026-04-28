@@ -1,9 +1,16 @@
-"""Image -> waveform: pixel→magnitude → log/linear bin map → phase recovery
-→ ISTFT → peak-normalize (architecture.md §7).
+"""Image-to-waveform synthesis.
 
-Five private stages, all pure (numpy in / numpy out). The public entry is
-`image_to_waveform`. `image_row_frequencies` is intentionally exported for
-reuse by `verify.similarity_score` and `additive.image_to_waveform_additive`.
+Pixel intensity is mapped to magnitude on a dB curve, the resulting
+target spectrogram is resampled from the perceptual frequency axis
+onto the linear FFT grid, phase is recovered with Griffin-Lim (or
+random for the cheap "preview" mode), and the waveform comes out of
+the inverse STFT before being peak-normalized.
+
+Stages are pure functions (numpy in, numpy out). ``image_to_waveform``
+is the public entry. ``image_row_frequencies``, ``expected_length``,
+``pixel_to_magnitude``, ``resample_to_linear_bins``, and
+``normalize_peak`` are also exported so ``verify`` and ``additive``
+can reuse them.
 """
 
 from __future__ import annotations
@@ -25,7 +32,6 @@ def image_to_waveform(image: np.ndarray, config: SynthesisConfig) -> np.ndarray:
     _validate_image(image, config)
 
     if config.synth_mode == "additive":
-        # Wired in §18.8 once additive.py is implemented.
         from . import additive
 
         return additive.image_to_waveform_additive(image, config)
@@ -55,7 +61,7 @@ def _validate_image(image: np.ndarray, config: SynthesisConfig) -> None:
 
 
 def pixel_to_magnitude(image: np.ndarray, config: SynthesisConfig) -> np.ndarray:
-    """§7.1: pixel intensity → linear magnitude on a dB curve."""
+    """Map pixel intensity to linear magnitude on a dB curve."""
     p_clipped = np.clip(image, 0.0, 1.0).astype(np.float32)
     m_raw = np.float32(10.0) ** (
         np.float32(config.dynamic_range_db) * (p_clipped - np.float32(1.0)) / np.float32(20.0)
@@ -64,15 +70,16 @@ def pixel_to_magnitude(image: np.ndarray, config: SynthesisConfig) -> np.ndarray
 
 
 def image_row_frequencies(config: SynthesisConfig) -> np.ndarray:
-    """Return `(target_rows,)` frequencies (Hz) at which each image row
-    sits, ordered low → high to match preprocess_image's flip convention.
-    Shared with `verify` and `additive` to keep the mapping single-source.
+    """Return ``(target_rows,)`` frequencies (Hz) at which each image
+    row sits, ordered low to high to match preprocess_image's flip
+    convention. Shared with verify and additive so the mapping is
+    single-source.
     """
     n = config.target_rows
     f_min = float(config.freq_min_hz)
     f_max = float(config.freq_max_hz)
     if config.freq_scale == "log2":
-        # Geometric spacing in Hz between f_min and f_max.
+        # geometric spacing in Hz between f_min and f_max
         return np.geomspace(f_min, f_max, n).astype(np.float64)
     if config.freq_scale == "linear":
         return np.linspace(f_min, f_max, n).astype(np.float64)
@@ -87,11 +94,11 @@ def image_row_frequencies(config: SynthesisConfig) -> np.ndarray:
 def resample_to_linear_bins(
     magnitude_img: np.ndarray, config: SynthesisConfig
 ) -> np.ndarray:
-    """§7.2: project the (perceptual-axis) image onto the linear FFT grid.
+    """Project the perceptual-axis image onto the linear FFT grid.
 
-    Direct interpolation in log-magnitude-frequency space. Vectorized across
-    time. DC bin and the top two Nyquist bins stay at the magnitude floor
-    to dodge ringing and DC offset.
+    Direct interpolation in log-magnitude-frequency space, vectorized
+    across time. The DC bin and the top two Nyquist bins stay at the
+    magnitude floor to avoid DC offset and Nyquist ringing.
     """
     n_freqs = config.n_fft // 2 + 1
     f_lin = np.arange(n_freqs, dtype=np.float64) * config.sample_rate / config.n_fft
@@ -104,7 +111,7 @@ def resample_to_linear_bins(
     k_hi = n_freqs - 2                 # leave 2-bin headroom below Nyquist
     f_active = f_lin[k_lo : k_hi + 1]
 
-    # Active iff the linear bin frequency falls inside the image's [f_min, f_max].
+    # active iff the linear bin frequency falls inside the image's [f_min, f_max]
     in_band = (f_active >= f_img[0]) & (f_active <= f_img[-1])
     if not in_band.any():
         return out
@@ -112,8 +119,8 @@ def resample_to_linear_bins(
     bin_indices = np.where(in_band)[0] + k_lo
     f_target = f_active[in_band]
 
-    # Interpolate position on the configured perceptual axis. For log2 we
-    # interpolate in log-Hz; for linear in Hz; for mel in mel.
+    # interpolate position on the configured perceptual axis: log-Hz for
+    # log2, Hz for linear, mel for mel
     if config.freq_scale == "log2":
         x_target = np.log(f_target)
         x_img = np.log(f_img)
@@ -123,21 +130,20 @@ def resample_to_linear_bins(
     elif config.freq_scale == "mel":
         x_target = _HTK_MEL_SCALE * np.log10(1.0 + f_target / _HTK_MEL_BREAK)
         x_img = _HTK_MEL_SCALE * np.log10(1.0 + f_img / _HTK_MEL_BREAK)
-    else:  # unreachable; image_row_frequencies already validated
+    else:  # unreachable: image_row_frequencies already validated
         raise ValueError(f"unknown freq_scale {config.freq_scale!r}")
 
-    # `searchsorted` gives r+1 such that x_img[r] ≤ x_target < x_img[r+1].
+    # searchsorted gives r+1 such that x_img[r] <= x_target < x_img[r+1]
     upper = np.searchsorted(x_img, x_target, side="right")
     upper = np.clip(upper, 1, len(x_img) - 1)
     lower = upper - 1
 
     span = x_img[upper] - x_img[lower]
-    # Span is positive everywhere by construction (strict monotonicity), but
-    # guard against equal-frequency rows from upstream pathological configs.
+    # span is positive by construction (strict monotonicity); guard
+    # against zero in case of pathological upstream configs
     span = np.where(span == 0, 1.0, span)
     t = ((x_target - x_img[lower]) / span).astype(np.float32)
 
-    # Vectorized blend across the entire time axis at once.
     interp = (
         (1.0 - t)[:, None] * magnitude_img[lower, :]
         + t[:, None] * magnitude_img[upper, :]
@@ -148,15 +154,16 @@ def resample_to_linear_bins(
 
 
 def expected_length(config: SynthesisConfig) -> int:
-    """`length` argument that yields exactly target_cols frames on round-trip
-    (§7.3). Empirically verified in architecture.md §7.3."""
+    """``length`` argument that yields exactly target_cols frames on
+    round-trip with center=True. Verified empirically.
+    """
     return int(config.hop_length) * (int(config.target_cols) - 1)
 
 
 def _phase_recover_and_istft(
     magnitude_lin: np.ndarray, config: SynthesisConfig
 ) -> np.ndarray:
-    """§7.3: dispatch on `synth_mode`. Returns float32 waveform."""
+    """Dispatch on ``synth_mode`` and return a float32 waveform."""
     n_samples = expected_length(config)
 
     if config.synth_mode == "griffin_lim":
@@ -189,14 +196,14 @@ def _phase_recover_and_istft(
             input_onesided=True,
             boundary=True,
         )
-        # SciPy ISTFT is centered; trim to the contract length.
+        # SciPy's ISTFT is centered; trim to the contract length.
         return np.asarray(y[:n_samples], dtype=np.float32)
 
     raise ValueError(f"unsupported synth_mode {config.synth_mode!r}")
 
 
 def normalize_peak(y: np.ndarray, config: SynthesisConfig) -> np.ndarray:
-    """§7.4: peak-normalize so max|y| sits at 10**(peak_dbfs/20)."""
+    """Peak-normalize so max|y| sits at ``10**(peak_dbfs/20)``."""
     target = float(10.0 ** (config.peak_dbfs / 20.0))
     peak = float(np.max(np.abs(y))) if y.size else 0.0
     if peak == 0.0:

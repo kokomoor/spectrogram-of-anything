@@ -1,4 +1,4 @@
-"""Tests for verify (architecture.md §9)."""
+"""Tests for verify."""
 
 from __future__ import annotations
 
@@ -122,6 +122,37 @@ def test_similarity_score_rejects_wrong_freq_bin_count() -> None:
     bad = np.zeros((cfg.n_fft // 2, cfg.target_cols), dtype=np.float32)
     with pytest.raises(ValueError, match="freq bins"):
         similarity_score(img, bad, cfg)
+
+
+def test_render_spectrogram_dark_theme_writes_dark_background(tmp_path: Path) -> None:
+    """Smoke test: dark theme should produce a PNG whose mean pixel value
+    sits in the lower half of the 0..255 range, i.e. mostly dark."""
+    cfg = _small_cfg(verify_theme="dark")
+    sr = cfg.sample_rate
+    t = np.arange(int(sr * 0.5)) / sr
+    y = (0.5 * np.sin(2 * np.pi * 1_000 * t)).astype(np.float32)
+
+    out = tmp_path / "dark.png"
+    render_spectrogram(y, cfg, out)
+    assert out.exists() and out.stat().st_size > 0
+
+    from PIL import Image
+    arr = np.asarray(Image.open(out).convert("L"))
+    assert arr.mean() < 128.0, f"dark theme image too bright: mean={arr.mean():.1f}"
+
+
+def test_render_spectrogram_linkedin_banner_aspect_ratio(tmp_path: Path) -> None:
+    """Banner layout should produce a clearly wide-and-short PNG (~4:1)."""
+    cfg = _small_cfg(verify_layout="linkedin_banner")
+    sr = cfg.sample_rate
+    t = np.arange(int(sr * 0.5)) / sr
+    y = (0.5 * np.sin(2 * np.pi * 1_000 * t)).astype(np.float32)
+
+    out = tmp_path / "banner.png"
+    render_spectrogram(y, cfg, out)
+    from PIL import Image
+    w, h = Image.open(out).size
+    assert w / h > 3.0, f"banner aspect ratio {w}/{h} = {w/h:.2f} not wide enough"
 
 
 def test_render_spectrogram_rejects_non_mono() -> None:

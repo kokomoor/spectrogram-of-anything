@@ -1,4 +1,4 @@
-"""Tests for the `sxa` CLI (architecture.md §13)."""
+"""Tests for the ``sxa`` CLI."""
 
 from __future__ import annotations
 
@@ -143,6 +143,54 @@ def test_cli_additive_mode_end_to_end(
     assert rc == 0
     assert out.exists() and out.stat().st_size > 0
     assert spec.exists() and spec.stat().st_size > 0
+
+
+def test_cli_banner_flag_produces_wide_image(
+    gray_8x8_path: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "out.wav"
+    spec = tmp_path / "out.spec.png"
+    rc = cli.main(
+        [
+            str(gray_8x8_path), "--out", str(out), "--spec", str(spec),
+            "--banner", "--quiet", *_fast_overrides(),
+        ]
+    )
+    assert rc == 0
+    from PIL import Image
+    w, h = Image.open(spec).size
+    assert w / h > 3.0
+
+
+def test_cli_title_subtitle_theme_flags(
+    gray_8x8_path: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "out.wav"
+    spec = tmp_path / "out.spec.png"
+    rc = cli.main(
+        [
+            str(gray_8x8_path), "--out", str(out), "--spec", str(spec),
+            "--title", "Custom Title",
+            "--subtitle", "github.com/example/repo",
+            "--theme", "light",
+            "--quiet", *_fast_overrides(),
+        ]
+    )
+    assert rc == 0 and spec.exists()
+
+
+def test_cli_unknown_theme_rejected(
+    gray_8x8_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """argparse `choices=…` rejects unknown themes with SystemExit(2)
+    before main() does any work. Catch it so the test stays a unit test."""
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(
+            [str(gray_8x8_path), "--no-spec", "--out", str(tmp_path / "x.wav"),
+             "--theme", "neon"]
+        )
+    assert excinfo.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_cli_subprocess_console_script(gray_8x8_path: Path, tmp_path: Path) -> None:

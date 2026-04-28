@@ -1,4 +1,4 @@
-"""Public API for spectrogram-of-anything (architecture.md §4)."""
+"""Public API for spectrogram-of-anything."""
 
 from __future__ import annotations
 

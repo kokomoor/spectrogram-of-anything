@@ -1,4 +1,4 @@
-"""Tests for SynthesisConfig (architecture.md §5, §16)."""
+"""Tests for SynthesisConfig."""
 
 import dataclasses
 
@@ -7,7 +7,7 @@ import pytest
 from spectrogram_of_anything.config import SynthesisConfig
 
 
-def test_defaults_match_architecture_section_5() -> None:
+def test_defaults() -> None:
     cfg = SynthesisConfig()
     assert cfg.sample_rate == 22_050
     assert cfg.bit_depth == "PCM_16"
@@ -69,6 +69,29 @@ def test_with_overrides_returns_new_instance_with_replacement() -> None:
     assert cfg2.n_iter == 128
     assert cfg2.window == "hann"  # untouched fields preserved
     assert cfg is not cfg2
+
+
+def test_new_render_fields_have_defaults() -> None:
+    cfg = SynthesisConfig()
+    assert cfg.verify_theme == "dark"
+    assert cfg.verify_layout == "standard"
+    assert cfg.verify_title == "spectrogram of anything"
+    assert "github.com" in cfg.verify_subtitle
+
+
+def test_invalid_theme_rejected() -> None:
+    cfg = SynthesisConfig()
+    with pytest.raises(ValueError):
+        # frozen=True; we go through with_overrides which calls __post_init__.
+        # Literal-typed field accepts only 'light' or 'dark'; runtime catches
+        # invalid values via the CLI layer (Literal isn't enforced by
+        # dataclasses itself), so we sanity-check via the CLI test below.
+        from spectrogram_of_anything.cli import _coerce_value
+        import dataclasses as _dc
+        field = next(
+            f for f in _dc.fields(SynthesisConfig) if f.name == "verify_theme"
+        )
+        _coerce_value(field, "magenta")
 
 
 def test_with_overrides_revalidates_via_post_init() -> None:

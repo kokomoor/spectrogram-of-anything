@@ -1,13 +1,14 @@
-"""Calibrated similarity-score thresholds (architecture.md §9.2, §18.10).
+"""Calibrated similarity-score thresholds for the bundled examples.
 
-Thresholds: measured score on darwin/arm64 (Apr 2026, Python 3.13) minus a
-0.05 safety margin. Run `python scripts/calibrate.py` to recompute when the
-synthesis pipeline changes meaningfully.
+Thresholds are the measured score on darwin/arm64 (Python 3.13) minus a
+0.05 safety margin. Run ``python scripts/calibrate.py`` to recompute
+them after a meaningful change to the synthesis pipeline.
 
-These tests synthesize at full default config (512x512, n_iter=64) and so
-are tagged @pytest.mark.slow. Run with:
+These tests synthesize at full default config (512x512, n_iter=64) and
+are tagged ``@pytest.mark.slow``. Run with::
+
     pytest -m slow
-or
+    # or
     pytest tests/test_calibration.py
 """
 
@@ -35,7 +36,7 @@ def test_default_config_meets_calibrated_threshold(
 ) -> None:
     src = EXAMPLES / filename
     if not src.exists():
-        pytest.skip(f"example {filename} missing — run scripts/build_examples.py")
+        pytest.skip(f"example {filename} missing; run scripts/build_examples.py")
     cfg = SynthesisConfig()
     result = synthesize(
         src,
@@ -46,5 +47,5 @@ def test_default_config_meets_calibrated_threshold(
     assert result.similarity is not None
     assert result.similarity >= threshold, (
         f"{filename}: similarity {result.similarity:.4f} below "
-        f"calibrated threshold {threshold:.4f} — pipeline may have regressed"
+        f"calibrated threshold {threshold:.4f}; pipeline may have regressed"
     )

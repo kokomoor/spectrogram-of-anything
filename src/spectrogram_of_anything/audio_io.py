@@ -1,4 +1,4 @@
-"""WAV write (architecture.md §8). Single function, no surprise behavior."""
+"""WAV writing. Single function, no surprises."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _BIT_DEPTH_TO_SUBTYPE: Final[dict[str, str]] = {
 
 
 def write_wav(path: PathLike, y: np.ndarray, config: SynthesisConfig) -> None:
-    """Write `y` to `path` using the configured bit depth."""
+    """Write ``y`` to ``path`` using the configured bit depth."""
     if y.ndim != 1:
         raise ValueError(f"write_wav expects mono (1-D) audio; got shape {y.shape}")
     subtype = _BIT_DEPTH_TO_SUBTYPE[config.bit_depth]

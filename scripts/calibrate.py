@@ -1,5 +1,6 @@
-"""Run the default-config pipeline on every bundled example and print
-similarity scores. Used to pin §9.2 / §14 thresholds (architecture.md §18.10).
+"""Run the default-config pipeline on every bundled example and print the
+similarity score for each. Used to pin the calibrated thresholds in
+``tests/test_calibration.py``.
 
     python scripts/calibrate.py
 """

@@ -1,4 +1,4 @@
-"""Tests for audio_io (architecture.md §8)."""
+"""Tests for audio_io."""
 
 from __future__ import annotations
 

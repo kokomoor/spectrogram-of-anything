@@ -1,4 +1,4 @@
-"""Tests for image_io (architecture.md §6)."""
+"""Tests for image_io."""
 
 from pathlib import Path
 
@@ -21,9 +21,9 @@ def test_load_rgba_composites_transparent_to_white(
 ) -> None:
     arr = load_image(rgba_with_alpha_4x4_path)
     assert arr.shape == (4, 4)
-    # Left half started opaque-black → stays black-ish (≈ 0).
+    # left half started opaque-black, should stay near 0
     assert arr[:, :2].max() <= 5
-    # Right half started transparent → composites over white → ~255.
+    # right half started transparent and was composited over white, so ~255
     assert arr[:, 2:].min() >= 250
 
 
@@ -48,16 +48,16 @@ def test_preprocess_resizes_to_config_grid(gray_8x8_path: Path) -> None:
 def test_preprocess_flip_puts_png_top_at_high_frequency_row(
     bright_top_8x8_path: Path,
 ) -> None:
-    """PNG top half is bright. Per §6.2 step 5, the PNG's top maps to the
-    spectrogram's top (high frequency = last row of the array because we
-    set row 0 = lowest frequency). So after flip, the bright half lands at
-    the HIGH-frequency end (last rows)."""
+    """PNG top half is bright. The pipeline is set up so that row 0 of the
+    output array corresponds to the lowest frequency, which means the top
+    of the PNG (originally row 0 in PIL) ends up at the last row of the
+    array after the flip, i.e. at the high-frequency end."""
     cfg = SynthesisConfig().with_overrides(target_rows=8, target_cols=8)
     raw = load_image(bright_top_8x8_path)
     out = preprocess_image(raw, cfg)
     assert out[-1, :].mean() > out[0, :].mean(), (
         "Expected the bright top of the PNG to land at the high-frequency "
-        "end (last row) after the §6.2 step-5 flip."
+        "end (last row) after the vertical flip in preprocess_image."
     )
 
 

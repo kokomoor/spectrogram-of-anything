@@ -1,4 +1,4 @@
-"""Tests for the public synthesize() entry (architecture.md §4)."""
+"""Tests for the public synthesize() entry."""
 
 from __future__ import annotations
 

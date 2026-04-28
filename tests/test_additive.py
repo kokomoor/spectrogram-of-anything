@@ -1,4 +1,4 @@
-"""Tests for additive synthesis (architecture.md §10)."""
+"""Tests for additive synthesis."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def test_additive_single_bright_row_produces_peak_at_that_frequency() -> None:
     peak_bin = int(np.argmax(spectrum))
     peak_freq = peak_bin * cfg.sample_rate / len(y)
     expected = float(image_row_frequencies(cfg)[bright_row])
-    # Resolution is sr/N. With sr=22050, N≈4000 the bin width ≈ 5 Hz.
+    # bin width = sr/N; with sr=22050, N~4000 that's ~5 Hz
     assert abs(peak_freq - expected) < 30.0, (
         f"expected peak near {expected:.1f} Hz, got {peak_freq:.1f} Hz"
     )

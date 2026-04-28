@@ -1,4 +1,4 @@
-"""Tests for synthesis (architecture.md §7)."""
+"""Tests for the synthesis pipeline."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from spectrogram_of_anything.synthesis import (
 
 
 def _small_cfg(**overrides) -> SynthesisConfig:
-    """Tiny config — fast tests but identical pipeline shape."""
+    """Tiny config used to keep tests fast (same pipeline shape)."""
     base = SynthesisConfig().with_overrides(
         target_rows=32,
         target_cols=32,
@@ -33,56 +33,57 @@ def _small_cfg(**overrides) -> SynthesisConfig:
     return base
 
 
-# ── §7.1 pixel → magnitude ────────────────────────────────────────────────
+# pixel-to-magnitude
 
-def testpixel_to_magnitude_at_three_known_points() -> None:
+
+def test_pixel_to_magnitude_at_three_known_points() -> None:
     cfg = _small_cfg()
     img = np.array([[0.0, 0.5, 1.0]], dtype=np.float32).reshape(1, 3)
     img = np.tile(img, (cfg.target_rows, cfg.target_cols // 3 + 1))[
         :, : cfg.target_cols
     ]
     out = pixel_to_magnitude(img, cfg)
-    # p=1 → 10^0 = 1.0; p=0 → 10^(-DR/20) = 10^-4 at DR=80; p=0.5 → 10^-2.
+    # p=1 -> 10^0 = 1.0; p=0 -> 10^(-DR/20) = 10^-4 at DR=80; p=0.5 -> 10^-2
     assert np.isclose(out[0, 2], 1.0, atol=1e-6)
     assert np.isclose(out[0, 0], 10.0 ** -4, atol=1e-6)
     assert np.isclose(out[0, 1], 10.0 ** -2, atol=1e-6)
 
 
-def testpixel_to_magnitude_clamps_out_of_range_pixels() -> None:
+def test_pixel_to_magnitude_clamps_out_of_range_pixels() -> None:
     cfg = _small_cfg()
     img = np.full((cfg.target_rows, cfg.target_cols), -0.5, dtype=np.float32)
     out = pixel_to_magnitude(img, cfg)
-    # -0.5 clipped to 0 → magnitude = 10^(-DR/20).
+    # -0.5 clipped to 0 -> magnitude = 10^(-DR/20)
     assert np.allclose(out, 10.0 ** -4, atol=1e-6)
 
 
 def test_magnitude_floor_engages_only_when_needed() -> None:
-    # With DR=200, formula min = 10^-10, BELOW the default floor 1e-8.
+    # With DR=200, formula minimum = 10^-10, below the default floor 1e-8.
     cfg = _small_cfg(dynamic_range_db=200.0)
     img = np.zeros((cfg.target_rows, cfg.target_cols), dtype=np.float32)
     out = pixel_to_magnitude(img, cfg)
     assert np.allclose(out, 1e-8, atol=1e-12)
 
 
-# ── §7.2 row → bin mapping ────────────────────────────────────────────────
+# row-to-bin mapping
 
-def testimage_row_frequencies_log2_endpoints() -> None:
+
+def test_image_row_frequencies_log2_endpoints() -> None:
     cfg = _small_cfg()
     f = image_row_frequencies(cfg)
     assert f[0] == pytest.approx(cfg.freq_min_hz)
     assert f[-1] == pytest.approx(cfg.freq_max_hz)
-    # Strictly increasing.
     assert (np.diff(f) > 0).all()
 
 
-def testimage_row_frequencies_linear_endpoints() -> None:
+def test_image_row_frequencies_linear_endpoints() -> None:
     cfg = _small_cfg(freq_scale="linear")
     f = image_row_frequencies(cfg)
     assert f[0] == pytest.approx(cfg.freq_min_hz)
     assert f[-1] == pytest.approx(cfg.freq_max_hz)
 
 
-def testimage_row_frequencies_mel_endpoints() -> None:
+def test_image_row_frequencies_mel_endpoints() -> None:
     cfg = _small_cfg(freq_scale="mel")
     f = image_row_frequencies(cfg)
     assert f[0] == pytest.approx(cfg.freq_min_hz)
@@ -105,7 +106,7 @@ def test_resample_active_band_carries_signal() -> None:
     img = np.full((cfg.target_rows, cfg.target_cols), 1.0, dtype=np.float32)
     mag_img = pixel_to_magnitude(img, cfg)
     out = resample_to_linear_bins(mag_img, cfg)
-    # At least one active interior bin should carry full magnitude (≈1.0).
+    # at least one active interior bin should carry full magnitude (~1.0)
     interior = out[1:-2, :]
     assert np.isclose(interior.max(), 1.0, atol=1e-3)
 
@@ -124,7 +125,8 @@ def test_resample_bins_outside_image_band_stay_at_floor() -> None:
     assert np.all(out[above, :] == floor)
 
 
-# ── §7.3 waveform length contract ─────────────────────────────────────────
+# waveform length contract
+
 
 def test_waveform_length_matches_expected() -> None:
     cfg = _small_cfg()
@@ -142,7 +144,8 @@ def test_random_phase_mode_runs_and_lengths_match() -> None:
     assert y.dtype == np.float32
 
 
-# ── Determinism ───────────────────────────────────────────────────────────
+# determinism
+
 
 def test_griffin_lim_deterministic_with_fixed_seed() -> None:
     cfg = _small_cfg()
@@ -162,9 +165,10 @@ def test_random_phase_deterministic_with_fixed_seed() -> None:
     assert np.array_equal(y1, y2)
 
 
-# ── §7.4 normalization ────────────────────────────────────────────────────
+# normalization
 
-def testnormalize_peak_hits_target() -> None:
+
+def test_normalize_peak_hits_target() -> None:
     cfg = _small_cfg()
     y = np.array([0.0, 0.25, -0.5, 0.5], dtype=np.float32)
     out = normalize_peak(y, cfg)
@@ -172,7 +176,7 @@ def testnormalize_peak_hits_target() -> None:
     assert np.isclose(np.max(np.abs(out)), target, atol=1e-6)
 
 
-def testnormalize_peak_handles_silence() -> None:
+def test_normalize_peak_handles_silence() -> None:
     cfg = _small_cfg()
     y = np.zeros(16, dtype=np.float32)
     out = normalize_peak(y, cfg)
@@ -188,7 +192,8 @@ def test_full_pipeline_peak_within_target() -> None:
     assert np.isclose(np.max(np.abs(y)), target, atol=1e-5)
 
 
-# ── Validation ────────────────────────────────────────────────────────────
+# validation
+
 
 def test_image_to_waveform_rejects_wrong_shape() -> None:
     cfg = _small_cfg()

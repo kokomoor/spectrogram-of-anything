@@ -1,6 +1,7 @@
-"""Generate the bundled example PNGs (architecture.md §18.10).
+"""Generate the bundled example PNGs (checkerboard, face, text).
 
-Run from repo root:
+Run from the repo root:
+
     python scripts/build_examples.py
 """
 

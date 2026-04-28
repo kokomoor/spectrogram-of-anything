@@ -1,9 +1,9 @@
-"""`sxa` command-line entry point (architecture.md §13).
+"""``sxa`` command-line entry point.
 
 Exit codes:
-    0 — success
-    1 — user error (missing file, invalid config, unknown key)
-    2 — runtime failure inside the synthesis layer
+    0 - success
+    1 - user error (missing file, invalid config, unknown key)
+    2 - runtime failure inside the synthesis layer
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ _BOOL_FALSE = {"false", "0", "no", "n", "off"}
 def _coerce_value(field: dataclasses.Field, raw: str) -> Any:
     """Coerce a CLI string to the dataclass field's annotated type."""
     target = field.type
-    # Resolve string forward-refs.
+    # resolve string forward-refs
     if isinstance(target, str):
         target = typing.get_type_hints(SynthesisConfig).get(field.name, target)
 
@@ -59,7 +59,7 @@ def _coerce_value(field: dataclasses.Field, raw: str) -> Any:
 
 
 def _parse_overrides(pairs: Sequence[str]) -> dict[str, Any]:
-    """Parse a list of `KEY=VAL` strings into a kwargs dict for SynthesisConfig."""
+    """Parse a list of ``KEY=VAL`` strings into a kwargs dict for SynthesisConfig."""
     valid_fields = {f.name: f for f in dataclasses.fields(SynthesisConfig)}
     overrides: dict[str, Any] = {}
     for pair in pairs:
@@ -97,6 +97,25 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--seed", type=int, default=None,
         help="shorthand for --config random_seed=N",
+    )
+    p.add_argument(
+        "--banner", action="store_true",
+        help="render the verification spectrogram at LinkedIn-banner "
+             "aspect (1584x396); shorthand for "
+             "--config verify_layout=linkedin_banner",
+    )
+    p.add_argument(
+        "--title", default=None,
+        help="custom spectrogram title (shorthand for --config verify_title=...)",
+    )
+    p.add_argument(
+        "--subtitle", default=None,
+        help="custom subtitle line; defaults to the repo URL "
+             "(shorthand for --config verify_subtitle=...)",
+    )
+    p.add_argument(
+        "--theme", choices=("light", "dark"), default=None,
+        help="verification spectrogram color theme (default: dark)",
     )
     p.add_argument(
         "--config", action="append", default=[], metavar="KEY=VAL",
@@ -137,6 +156,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         overrides = _parse_overrides(args.config)
         if args.seed is not None:
             overrides["random_seed"] = args.seed
+        if args.banner:
+            overrides.setdefault("verify_layout", "linkedin_banner")
+        if args.title is not None:
+            overrides.setdefault("verify_title", args.title)
+        if args.subtitle is not None:
+            overrides.setdefault("verify_subtitle", args.subtitle)
+        if args.theme is not None:
+            overrides.setdefault("verify_theme", args.theme)
         cfg = SynthesisConfig(**overrides) if overrides else SynthesisConfig()
     except (TypeError, ValueError) as exc:
         print(f"sxa: configuration error: {exc}", file=sys.stderr)

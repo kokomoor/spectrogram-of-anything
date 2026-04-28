@@ -1,7 +1,7 @@
-"""Additive sinusoidal synthesis (architecture.md §10).
+"""Additive sinusoidal synthesis.
 
-Per-row sine oscillators at the row's image-frequency, amplitude-modulated
-by the row's pixel envelope. Vectorized — no nested Python loops.
+One sine per image row, amplitude-modulated by the row's pixel
+envelope. Cleaner sound than Griffin-Lim, slower for tall images.
 """
 
 from __future__ import annotations
@@ -15,11 +15,12 @@ from .synthesis import expected_length, image_row_frequencies, normalize_peak
 def image_to_waveform_additive(
     image: np.ndarray, config: SynthesisConfig
 ) -> np.ndarray:
-    """Sum of `target_rows` sinusoids whose amplitudes track each image row.
+    """Sum of ``target_rows`` sinusoids whose amplitudes track each image row.
 
-    Mirrors `image_to_waveform` (synthesis.py): same dtype contract, same
-    output length, peak-normalized to `peak_dbfs`. Per-row phase is drawn
-    from a seeded RNG so identical inputs produce identical outputs.
+    Mirrors ``image_to_waveform`` (synthesis.py): same dtype contract,
+    same output length, peak-normalized to ``peak_dbfs``. Per-row phase
+    is drawn from a seeded RNG so identical inputs produce identical
+    outputs.
     """
     if image.ndim != 2 or image.shape != (config.target_rows, config.target_cols):
         raise ValueError(
@@ -40,15 +41,14 @@ def image_to_waveform_additive(
     rng = np.random.default_rng(config.random_seed)
     phases = rng.uniform(0.0, 2.0 * np.pi, size=config.target_rows).astype(np.float64)
 
-    # Time vector and per-row angular frequencies.
+    # time vector and per-row angular frequencies
     n = np.arange(n_samples, dtype=np.float64)
     omega = (2.0 * np.pi * f_rows / sr)[:, None]            # (R, 1)
-    sines = np.sin(omega * n[None, :] + phases[:, None])     # (R, N) float64
+    sines = np.sin(omega * n[None, :] + phases[:, None])     # (R, N)
 
-    # Per-row amplitude envelopes: linearly interpolate target_cols image
-    # values up to n_samples positions. Vectorized via np.interp per row;
-    # one Python loop over rows is acceptable (R is small) and avoids
-    # building an O(R * N * cols) tensor.
+    # per-row amplitude envelopes: linearly interpolate target_cols
+    # image values up to n_samples positions. One Python loop over rows
+    # is fine here (R is small) and avoids building an O(R*N*cols) tensor.
     envelope_x = np.linspace(0.0, config.target_cols - 1, n_samples)
     src_x = np.arange(config.target_cols, dtype=np.float64)
     envelopes = np.empty((config.target_rows, n_samples), dtype=np.float64)
